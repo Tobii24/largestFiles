@@ -1,57 +1,61 @@
+use jwalk::WalkDir;
 use rayon::prelude::*;
+use std::cmp::Reverse;
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
-use walkdir::WalkDir;
 
-fn main() {
-    // Set the root directory you want to scan. On Windows, "C:\"
+#[derive(Debug)]
+struct FileInfo {
+    size: u64,
+    path: PathBuf,
+}
+
+fn main() -> std::io::Result<()> {
     let root = r"C:\";
+    let output_file_path = "file_map.csv";
 
-    // Use WalkDir and stream entries into a parallel iterator with par_bridge.
-    // Filter to include only files and directly gather their sizes.
-    let mut file_info: Vec<(PathBuf, f64)> = WalkDir::new(root)
+    let mut file_info: Vec<FileInfo> = WalkDir::new(root)
         .follow_links(false)
+        .skip_hidden(false)
         .into_iter()
-        .filter_map(Result::ok)
-        .par_bridge()
         .filter_map(|entry| {
-            let ftype = entry.file_type();
-            if ftype.is_file() {
-                let path = entry.into_path();
-                let metadata = std::fs::metadata(&path).ok()?;
-                let size_in_mb = metadata.len() as f64 / (1024.0 * 1024.0);
-                Some((path, size_in_mb))
-            } else {
-                None
+            let entry = entry.ok()?;
+            if !entry.file_type().is_file() {
+                return None;
             }
+
+            let size = entry.metadata().ok()?.len();
+
+            Some(FileInfo {
+                size,
+                path: entry.path(),
+            })
         })
         .collect();
 
-    // Sort files by size descending.
-    file_info.par_sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    file_info.par_sort_unstable_by_key(|f| Reverse(f.size));
 
-    // Print the top 10 largest files
     println!("Top 10 Largest Files:");
-    for (path, size) in file_info.iter().take(10) {
-        println!("{:?} - {:.2} MB", path.display(), size);
+    for f in file_info.iter().take(10) {
+        println!("{} - {:.2} MB", f.path.display(), f.size as f64 / 1_048_576.0);
     }
 
-    // Save all files and sizes to a CSV file
-    let output_file_path = "file_map.csv";
     let file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(true)
-        .open(output_file_path)
-        .expect("Could not create output file");
+        .open(output_file_path)?;
 
-    let mut writer = BufWriter::new(file);
-    writeln!(writer, "path,size_mb").expect("Failed to write header");
+    let mut writer = BufWriter::with_capacity(8 * 1024 * 1024, file);
+    writeln!(writer, "path,size_mb")?;
 
-    for (path, size) in &file_info {
-        writeln!(writer, "{},{}", path.display(), size).expect("Failed to write file info");
+    for f in &file_info {
+        writeln!(writer, "{},{}", f.path.display(), f.size as f64 / 1_048_576.0)?;
     }
 
+    writer.flush()?;
     println!("\n\nFile map saved to {}", output_file_path);
+
+    Ok(())
 }

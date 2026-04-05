@@ -4,15 +4,15 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-rayon = "1.10.0"
-walkdir = "2.5.0"
+jwalk = "0.8.1"
+rayon = "1.11"
 
 [profile.release]
-opt-level = 3          
-lto = "fat"            
-codegen-units = 1      
-panic = "abort"        
-incremental = false    
-strip = "symbols"      
-overflow-checks = false 
-debug = 0              
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+incremental = false
+debug = false
+overflow-checks = false
